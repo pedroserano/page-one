@@ -94,6 +94,9 @@ final class AppModel {
     var journalCounts: [String: Int] = [:]
     var summaries: [String: JournalSummary] = [:]
     var tagCounts: [TagCount] = []
+    /// Kept, not computed: views read these on every refresh and they'd scan every entry each time.
+    private(set) var conflicts: [Entry] = []
+    private(set) var allActivities: [String] = []
     var yearStats = JournalStats()
     private(set) var visibleEntries: [Entry] = []
     /// Bumps whenever the list changes, so calendar, media and map views know to rebuild.
@@ -216,6 +219,26 @@ final class AppModel {
 
     func bootstrap() {
         guard folderURL == nil else { return }
+        #if DEBUG
+        // Profiling aid: open a folder directly (it must be inside the app's sandbox) and flip views automatically.
+        if let path = ProcessInfo.processInfo.environment["PAGEONE_DEBUG_FOLDER"] {
+            setFolder(URL(fileURLWithPath: path, isDirectory: true))
+            if ProcessInfo.processInfo.environment["PAGEONE_DEBUG_CYCLE"] != nil {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(8))
+                    sidebarSelection = .onThisDay
+                    let modes: [BrowseMode] = [.calendar, .list, .map, .calendar, .list, .map]
+                    var i = 0
+                    while true {
+                        browseMode = modes[i % modes.count]
+                        i += 1
+                        try? await Task.sleep(for: .seconds(3))
+                    }
+                }
+            }
+            return
+        }
+        #endif
         guard let url = FolderAccess.resolve() else {
             if FolderAccess.hasSavedFolder {
                 onboardingMessage = "Page One can't open your journal folder\(FolderAccess.savedPath.map { " (\($0))" } ?? "") any more. It may have been moved, renamed or deleted, or access was lost. Choose it again to carry on; your files haven't been touched."
@@ -404,6 +427,7 @@ final class AppModel {
         }
         indexByID = index
         journalCounts = counts
+        conflicts = entries.filter(\.isConflictCopy)
         refreshVisible()
         scheduleDerived()
     }
@@ -428,11 +452,13 @@ final class AppModel {
                 return a.tag.localizedStandardCompare(b.tag) == .orderedAscending
             }
             let stats = StatsCalculator.stats(main, year: year)
+            let activities = Array(Set(main.compactMap { $0.dayOneValue("activity") })).sorted()
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 self?.summaries = summaries
                 self?.tagCounts = tags
                 self?.yearStats = stats
+                self?.allActivities = activities
             }
         }
     }
@@ -536,7 +562,6 @@ final class AppModel {
 
     // MARK: Conflicts
 
-    var conflicts: [Entry] { entries.filter(\.isConflictCopy) }
 
     func original(of copy: Entry) -> Entry? {
         guard let id = copy.conflictOf else { return nil }

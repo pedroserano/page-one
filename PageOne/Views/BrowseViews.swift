@@ -10,7 +10,7 @@ import SwiftUI
 struct CalendarView: View {
     @Environment(AppModel.self) private var model
     @State private var days: [String: Day] = [:]
-    @State private var firstMonth = Date.now
+    @State private var months: [Date] = CalendarView.months(from: .now)
     private var calendar: Calendar { Calendar.current }
 
     struct Day {
@@ -20,10 +20,11 @@ struct CalendarView: View {
 
     static func key(_ year: Int, _ month: Int, _ day: Int) -> String { "\(year)-\(month)-\(day)" }
 
-    private var months: [Date] {
+    /// Every month from `first` (at least a year back) to this one.
+    static func months(from first: Date) -> [Date] {
+        let calendar = Calendar.current
         let thisMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: .now)) ?? .now
-        var start = calendar.date(from: calendar.dateComponents([.year, .month], from: firstMonth)) ?? thisMonth
-        // At least a year back, so the calendar never looks empty.
+        var start = calendar.date(from: calendar.dateComponents([.year, .month], from: first)) ?? thisMonth
         start = min(start, calendar.date(byAdding: .month, value: -11, to: thisMonth) ?? start)
         var result: [Date] = []
         var cursor = start
@@ -35,7 +36,6 @@ struct CalendarView: View {
     }
 
     var body: some View {
-        let months = self.months
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -66,10 +66,11 @@ struct CalendarView: View {
                 .padding(.vertical, 6)
                 .background(.bar)
             }
-            .onAppear { proxy.scrollTo(months.last, anchor: .top) }
+            // Start at the newest month without scrolling: scrolling a long lazy stack to its end is slow and lands short.
+            .defaultScrollAnchor(.bottom)
             .overlay(alignment: .bottomTrailing) {
                 Button("Today", systemImage: "arrow.down.to.line") {
-                    withAnimation { proxy.scrollTo(months.last, anchor: .top) }
+                    proxy.scrollTo(months.last, anchor: .bottom)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -111,7 +112,8 @@ struct CalendarView: View {
             result[key] = Day(entries: sorted, photo: photo)
         }
         days = result
-        firstMonth = earliest
+        let wanted = Self.months(from: earliest)
+        if wanted.first != months.first { months = wanted }
     }
 
     private func monthGrid(_ month: Date) -> some View {

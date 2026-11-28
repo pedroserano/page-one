@@ -256,10 +256,6 @@ extension AppModel {
         }
     }
 
-    var allActivities: [String] {
-        Array(Set(entries.compactMap { $0.dayOneValue("activity") })).sorted()
-    }
-
     var allTags: [String] {
         tagCounts.map(\.tag).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
