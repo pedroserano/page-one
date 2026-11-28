@@ -28,7 +28,7 @@ public struct YAMLField: Hashable, Sendable {
 }
 
 /// A front matter field Page One does not interpret, preserved exactly as written.
-public struct RawFrontMatterField: Hashable, Sendable {
+public struct RawFrontMatterField: Hashable, Sendable, Codable {
     public var key: String
     /// The key line and any indented child lines, without a trailing newline.
     public var raw: String

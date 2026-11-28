@@ -5,7 +5,13 @@ import Foundation
 enum FolderAccess {
     private static let bookmarkKey = "journalFolderBookmark"
 
+    private static let pathKey = "journalFolderPath"
+
+    static var hasSavedFolder: Bool { UserDefaults.standard.data(forKey: bookmarkKey) != nil }
+    static var savedPath: String? { UserDefaults.standard.string(forKey: pathKey) }
+
     static func save(_ url: URL) throws {
+        UserDefaults.standard.set(url.path, forKey: pathKey)
         #if os(macOS)
         let data = try url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
         #else

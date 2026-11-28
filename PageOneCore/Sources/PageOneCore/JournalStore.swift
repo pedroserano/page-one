@@ -100,12 +100,28 @@ public struct JournalStore: Sendable {
                 entry.hasFrontMatter = true
                 return entry
             }
+            // A new entry is created before it has words; give its file the title once it has one.
+            if Self.isUntitledFileName(current), !entry.title.isEmpty {
+                let newPath = plannedRelativePath(for: entry)
+                try moveAttachments(of: entry, from: current, to: newPath)
+                try write(entry, to: newPath)
+                try? FileManager.default.removeItem(at: url(for: current))
+                entry.relativePath = newPath
+                entry.hasFrontMatter = true
+                return entry
+            }
         } else {
             entry.relativePath = plannedRelativePath(for: entry)
         }
         try write(entry, to: entry.relativePath!)
         entry.hasFrontMatter = true
         return entry
+    }
+
+    /// True for `YYYY-MM-DD HHmm.md` (or `… 2.md`): a file named before its entry had a title.
+    static func isUntitledFileName(_ relativePath: String) -> Bool {
+        let name = ((relativePath as NSString).lastPathComponent as NSString).deletingPathExtension
+        return name.range(of: #"^\d{4}-\d{2}-\d{2} \d{4}( \d+)?$"#, options: .regularExpression) != nil
     }
 
     /// Writes an entry to an exact relative path, through file coordination.
@@ -178,10 +194,13 @@ public struct JournalStore: Sendable {
             let dest = trashDir.appending(path: link, directoryHint: .notDirectory)
             try? fm.removeItem(at: dest)
             try fm.moveItem(at: source, to: dest)
+            // The trash is emptied 30 days after this date.
+            try? fm.setAttributes([.modificationDate: Date.now], ofItemAtPath: dest.path)
         }
         let dest = trashDir.appending(path: (path as NSString).lastPathComponent, directoryHint: .notDirectory)
         try? fm.removeItem(at: dest)
         try fm.moveItem(at: url(for: path), to: dest)
+        try? fm.setAttributes([.modificationDate: Date.now], ofItemAtPath: dest.path)
     }
 
     // MARK: Helpers

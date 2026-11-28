@@ -103,6 +103,25 @@ struct FormatTests {
         #expect(FileManager.default.fileExists(atPath: root.appending(path: "Travel/.trash/attachments/\(link.dropFirst("attachments/".count))").path))
     }
 
+    @Test func untitledFileIsRenamedOnceItHasATitle() throws {
+        let store = JournalStore(root: try temporaryFolder())
+        var entry = try store.save(Entry(date: ISODate.parse("2025-01-02T10:00:00Z")!, timeZone: .gmt, journal: "Journal"))
+        #expect(entry.relativePath == "Journal/2025/01/2025-01-02 1000.md")
+        entry.body = "# Snow day\n\nSledding."
+        entry = try store.save(entry)
+        #expect(entry.relativePath == "Journal/2025/01/2025-01-02 1000 Snow day.md")
+        #expect(try store.loadEntries().map(\.relativePath) == [entry.relativePath])
+        // Once titled, later edits keep the name.
+        entry.body = "# Ice day\n\nSledding."
+        entry = try store.save(entry)
+        #expect(entry.relativePath == "Journal/2025/01/2025-01-02 1000 Snow day.md")
+    }
+
+    @Test func titlesShowLinkTextNotMarkdown() {
+        let entry = Entry(journal: "J", body: "Shared from Safari: [example.com](https://example.com) **wow**")
+        #expect(entry.title == "Shared from Safari: example.com wow")
+    }
+
     @Test func searchMatchesWordsTagsAndDays() {
         let tz = TimeZone.gmt
         let entries = [

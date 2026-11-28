@@ -1,27 +1,114 @@
 import Foundation
+import LocalAuthentication
 import Observation
+import SwiftUI
 import PageOneCore
+
+/// How the middle column shows the current selection.
+enum BrowseMode: String, CaseIterable, Identifiable {
+    case list, media, map, calendar
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
+    var icon: String {
+        switch self {
+        case .list: "list.bullet"
+        case .media: "square.grid.2x2"
+        case .map: "map"
+        case .calendar: "calendar"
+        }
+    }
+}
 
 enum SidebarItem: Hashable {
     case all
     case starred
     case onThisDay
     case conflicts
+    case today
+    case stats
+    case trash
+    case saved(UUID)
+    case prompts
     case journal(String)
+}
+
+/// One row of the entry list. `badge` is true for the most recent entry of each day (the weekday + date block).
+struct ListRow: Identifiable {
+    let entry: Entry
+    let badge: Bool
+    var id: String { entry.id }
+}
+
+struct ListSection: Identifiable {
+    let id: String
+    let title: String
+    let rows: [ListRow]
+    let isPinned: Bool
+}
+
+struct TagCount: Identifiable, Hashable {
+    let tag: String
+    let count: Int
+    var id: String { tag }
+}
+
+/// Everything read from disk in one pass, ready to apply on the main thread.
+struct LoadedJournal: Sendable {
+    var scan: JournalScan
+    var order: [String]
+    var styles: [String: JournalStyle]
+    var templates: [EntryTemplate]
+    var trashed: [Entry]
+    var newIndex: SearchIndex?
 }
 
 @MainActor
 @Observable
 final class AppModel {
     private(set) var folderURL: URL?
-    var entries: [Entry] = []
+    var entries: [Entry] = [] {
+        didSet { entriesChanged() }
+    }
     var journals: [String] = []
-    var sidebarSelection: SidebarItem? = .all
+    var sidebarSelection: SidebarItem? = .all {
+        didSet {
+            if oldValue != sidebarSelection { tagFilter = nil }
+            refreshVisible()
+        }
+    }
     var selectedEntryID: String?
-    var searchText = ""
+    var searchText = "" {
+        didSet { refreshVisible() }
+    }
+    /// Show only entries with this tag (set from the bottom bar, the search popover, or the tag list).
+    var tagFilter: String? {
+        didSet { refreshVisible() }
+    }
     var isLoading = false
-    var errorMessage: String?
+    /// True while the folder is being read in the background.
+    var isScanning = false
+    /// Set when the journal folder can't be read; the entries on screen are what was last seen.
+    var folderProblem: String?
+    /// Shown on the welcome screen when the saved folder can't be opened any more.
+    var onboardingMessage: String?
+    var journalCounts: [String: Int] = [:]
+    var summaries: [String: JournalSummary] = [:]
+    var tagCounts: [TagCount] = []
+    var yearStats = JournalStats()
+    private(set) var visibleEntries: [Entry] = []
+    /// Bumps whenever the list changes, so calendar, media and map views know to rebuild.
+    private(set) var visibleVersion = 0
+    private(set) var visibleSections: [ListSection] = []
+    var entrySheet: EntrySheet?
+    var errorMessage: String? {
+        didSet { if let errorMessage { AppLog.shared.error(errorMessage) } }
+    }
+    /// On Mac with "New Entry Opens: In separate window", the id of an entry to open in its own window.
+    var entryWindowRequest: String?
+    @ObservationIgnored var backgroundedAt: Date?
 
+    var isOpeningExport = false
+    var pendingImport: DayOneArchive?
     var importProgress: Double?
     var importReport: DayOneImportReport?
 
@@ -46,10 +133,78 @@ final class AppModel {
         }
     }
 
+    var captureLocation: Bool {
+        didSet { UserDefaults.standard.set(captureLocation, forKey: "captureLocation") }
+    }
+
+    var captureWeather: Bool {
+        didSet { UserDefaults.standard.set(captureWeather, forKey: "captureWeather") }
+    }
+
+    /// Require Face ID, Touch ID or the device passcode to open the journal.
+    var appLockEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(appLockEnabled, forKey: "appLockEnabled")
+            if !appLockEnabled { isLocked = false }
+        }
+    }
+
+    var isLocked = false
+
+    // Browsing
+    var filter = EntryFilter() {
+        didSet { refreshVisible() }
+    }
+    var savedSearches: [SavedSearch] = SavedSearch.load() {
+        didSet { SavedSearch.save(savedSearches); refreshVisible() }
+    }
+    var templates: [EntryTemplate] = []
+    var browseMode = BrowseMode.list
+    var showingSettings = false
+    /// Which columns are showing. The sidebar button and the >> button both change this.
+    var columnVisibility = NavigationSplitViewVisibility.all
+    var focusMode: Bool { columnVisibility == .detailOnly }
+    var showingExport = false
+    var showingImportPicker = false
+    var showingFolderPicker = false
+    var trashed: [Entry] = [] {
+        didSet { if sidebarSelection == .trash { refreshVisible() } }
+    }
+    var journalStyles: [String: JournalStyle] = [:] {
+        didSet { refreshVisible() }
+    }
+    /// Media type filter for the media grid.
+    var mediaKind: MediaKindFilter = .all
+
+    // Reminders
+    var dailyReminderEnabled = UserDefaults.standard.bool(forKey: "dailyReminderEnabled") {
+        didSet { UserDefaults.standard.set(dailyReminderEnabled, forKey: "dailyReminderEnabled"); Task { await scheduleNotifications() } }
+    }
+    var dailyReminderTime: Date = (UserDefaults.standard.object(forKey: "dailyReminderTime") as? Date)
+        ?? Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: .now) ?? .now {
+        didSet { UserDefaults.standard.set(dailyReminderTime, forKey: "dailyReminderTime"); Task { await scheduleNotifications() } }
+    }
+    var onThisDayNotificationsEnabled = UserDefaults.standard.bool(forKey: "onThisDayNotifications") {
+        didSet { UserDefaults.standard.set(onThisDayNotificationsEnabled, forKey: "onThisDayNotifications"); Task { await scheduleNotifications() } }
+    }
+
+    @ObservationIgnored var searchIndex: SearchIndex?
+    @ObservationIgnored private var cache: EntryCache?
+    @ObservationIgnored private var indexByID: [String: Int] = [:]
+    @ObservationIgnored private var derivedTask: Task<Void, Never>?
+    @ObservationIgnored private var rescanRequested = false
+    @ObservationIgnored var didHousekeeping = false
     @ObservationIgnored private var monitor: FolderMonitor?
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
 
     init() {
+        Pref.registerDefaults()
+        let defaults = UserDefaults.standard
+        defaults.register(defaults: ["captureLocation": true, "captureWeather": true])
+        captureLocation = defaults.bool(forKey: "captureLocation")
+        captureWeather = defaults.bool(forKey: "captureWeather")
+        appLockEnabled = defaults.bool(forKey: "appLockEnabled")
+        isLocked = defaults.bool(forKey: "appLockEnabled")
         siriIndexingEnabled = UserDefaults.standard.bool(forKey: "siriIndexingEnabled")
         keepEverythingDownloaded = UserDefaults.standard.bool(forKey: "keepEverythingDownloaded")
         Task { iCloudContainerAvailable = await Self.iCloudFolder() != nil }
@@ -60,7 +215,13 @@ final class AppModel {
     // MARK: Folder
 
     func bootstrap() {
-        guard folderURL == nil, let url = FolderAccess.resolve() else { return }
+        guard folderURL == nil else { return }
+        guard let url = FolderAccess.resolve() else {
+            if FolderAccess.hasSavedFolder {
+                onboardingMessage = "Page One can't open your journal folder\(FolderAccess.savedPath.map { " (\($0))" } ?? "") any more. It may have been moved, renamed or deleted, or access was lost. Choose it again to carry on; your files haven't been touched."
+            }
+            return
+        }
         setFolder(url)
     }
 
@@ -68,17 +229,19 @@ final class AppModel {
         _ = url.startAccessingSecurityScopedResource()
         do {
             try FolderAccess.save(url)
+            onboardingMessage = nil
+            folderProblem = nil
             setFolder(url)
         } catch {
             errorMessage = "Page One couldn't keep access to that folder. \(error.localizedDescription)"
         }
     }
 
-    func useDefaultFolder() {
-        do {
-            chooseFolder(try FolderAccess.defaultFolder())
-        } catch {
-            errorMessage = error.localizedDescription
+    /// iCloud Drive if this build has it (unless `localOnly`), otherwise the app's own Documents folder.
+    func useDefaultFolder(localOnly: Bool = false) {
+        Task {
+            if !localOnly, let url = await Self.iCloudFolder() { chooseFolder(url); return }
+            do { chooseFolder(try FolderAccess.defaultFolder()) } catch { errorMessage = error.localizedDescription }
         }
     }
 
@@ -111,6 +274,8 @@ final class AppModel {
         entries = []
         journals = []
         selectedEntryID = nil
+        cache = nil
+        folderProblem = nil
     }
 
     private func setFolder(_ url: URL) {
@@ -122,7 +287,22 @@ final class AppModel {
         }
         monitor.start()
         self.monitor = monitor
-        Task { await reload() }
+        Task {
+            // Show what was there last time straight away, then bring it up to date.
+            if entries.isEmpty, let cached = await Task.detached(priority: .userInitiated, operation: { EntryCache.load(for: url) }).value {
+                cache = cached
+                let known = cached.entries
+                entries = known
+                journals = JournalStore.ordered(Array(Set(known.map(\.journal))), by: JournalStore(root: url).journalOrder())
+            }
+            await reload()
+        }
+    }
+
+    /// If the folder was moved, the saved bookmark leads to its new place; follow it.
+    func refreshFolderLocation() {
+        guard let current = folderURL, let url = FolderAccess.resolve(), url.standardizedFileURL.path != current.standardizedFileURL.path else { return }
+        setFolder(url)
     }
 
     // MARK: Loading
@@ -139,47 +319,219 @@ final class AppModel {
 
     func reload() async {
         guard let store else { return }
+        if isScanning { rescanRequested = true; return }
+        isScanning = true
         isLoading = entries.isEmpty
-        defer { isLoading = false }
+        defer { isScanning = false; isLoading = false }
         let keepAll = keepEverythingDownloaded
+        let previous = cache
+        let firstRun = !didHousekeeping
+        let inboxJournal = journals.first ?? "Journal"
+        let hadEntries = !entries.isEmpty
         do {
-            let (scan, names) = try await Task.detached(priority: .userInitiated) { () throws -> (JournalScan, [String]) in
-                var scan = try store.scan()
+            let loaded = try await Task.detached(priority: .userInitiated) { () throws -> LoadedJournal in
+                // Things shared into Page One from other apps become entries first.
+                SharedContainer.importInbox(into: store, journal: inboxJournal)
+                var scan = try store.scan(using: previous)
                 // Another device changed the same entry: keep every version as a separate file.
                 if !scan.unresolvedConflicts.isEmpty {
                     for path in scan.unresolvedConflicts { _ = try? store.preserveConflictVersions(of: path) }
-                    scan = try store.scan()
+                    scan = try store.scan(using: scan.cache)
                 }
                 store.startDownloading(scan.entriesToDownload)
                 if keepAll { store.startDownloading(scan.attachmentsToDownload) }
-                return (scan, try store.journals())
+                scan.entries.sort { $0.date > $1.date }
+                scan.cache.save(for: store.root)
+                var index: SearchIndex?
+                if firstRun {
+                    try? store.installDefaultTemplates()
+                    store.purgeTrash()
+                    index = try? SearchIndex(url: SearchIndex.defaultURL(for: store.root))
+                }
+                return LoadedJournal(scan: scan, order: store.journalOrder(), styles: store.journalStyles(),
+                                     templates: store.templates(), trashed: store.trashedEntries(), newIndex: index)
             }.value
-            let previous = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            entries = scan.entries.sorted { $0.date > $1.date }
-            entriesDownloading = scan.entriesToDownload.count
-            attachmentsDownloading = keepAll ? scan.attachmentsToDownload.count : 0
-            journals = names
-            if journals.isEmpty {
-                journals = [try store.createJournal(named: "Journal")]
+
+            // A folder that suddenly shows nothing (permission lost, drive not mounted) must not wipe the list.
+            if loaded.scan.entries.isEmpty, loaded.scan.journals.isEmpty, (previous?.files.count ?? 0) > 20 {
+                folderProblem = "Page One can't see anything in \u{201C}\(store.root.lastPathComponent)\u{201D} right now. If you moved the folder or changed its permissions, choose it again. Your files are untouched."
+                return
             }
-            if sidebarSelection == .conflicts && conflicts.isEmpty { sidebarSelection = .all }
-            updateSpotlight(previous: previous)
+            folderProblem = nil
+            apply(loaded, store: store)
         } catch {
-            errorMessage = error.localizedDescription
+            AppLog.shared.error("Scan failed: \(error.localizedDescription)")
+            folderProblem = error.localizedDescription
+            _ = hadEntries   // keep showing what we had
+        }
+        if rescanRequested {
+            rescanRequested = false
+            await reload()
         }
     }
 
-    var visibleEntries: [Entry] {
-        var query = EntryQuery(text: searchText)
-        switch sidebarSelection {
-        case .journal(let name): query.journal = name
-        case .starred: query.starredOnly = true
-        case .onThisDay: return EntrySearch.filter(EntrySearch.onThisDay(entries.filter { !$0.isConflictCopy }), query)
-        case .conflicts: return EntrySearch.filter(conflicts, query)
-        case .all, .none: break
+    /// Puts a finished scan on screen.
+    private func apply(_ loaded: LoadedJournal, store: JournalStore) {
+        let scan = loaded.scan
+        let before = entries
+        cache = scan.cache
+        didHousekeeping = true
+        if let index = loaded.newIndex { searchIndex = index }
+        journalStyles = loaded.styles
+        templates = loaded.templates
+        trashed = loaded.trashed
+        var names = scan.journals
+        // An empty folder gets a first journal; a folder that merely failed to load never does.
+        if names.isEmpty, entries.isEmpty, (cache?.files.isEmpty ?? true), let made = try? store.createJournal(named: "Journal") { names = [made] }
+        journals = JournalStore.ordered(names, by: loaded.order)
+        if case .journal(let name)? = sidebarSelection, !journals.contains(name) { sidebarSelection = .all }
+        entriesDownloading = scan.entriesToDownload.count
+        attachmentsDownloading = keepEverythingDownloaded ? scan.attachmentsToDownload.count : 0
+        entries = scan.entries
+        if sidebarSelection == .conflicts && conflicts.isEmpty { sidebarSelection = .all }
+        if let id = selectedEntryID, indexByID[id] == nil { selectedEntryID = nil }
+        updateSpotlight(previous: Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }))
+        finishReload(store: store)
+    }
+
+    private func entriesChanged() {
+        var index: [String: Int] = [:]
+        var counts: [String: Int] = [:]
+        index.reserveCapacity(entries.count)
+        for (position, entry) in entries.enumerated() {
+            index[entry.id] = position
+            if !entry.isConflictCopy { counts[entry.journal, default: 0] += 1 }
         }
-        let result = EntrySearch.filter(entries.filter { !$0.isConflictCopy }, query)
-        return result.filter(\.pinned) + result.filter { !$0.pinned }
+        indexByID = index
+        journalCounts = counts
+        refreshVisible()
+        scheduleDerived()
+    }
+
+    /// Stats, tag counts and per-journal summaries are worked out in the background, so they never block the window.
+    private func scheduleDerived() {
+        derivedTask?.cancel()
+        let snapshot = entries
+        let year = Calendar.current.component(.year, from: .now)
+        derivedTask = Task.detached(priority: .utility) { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let main = snapshot.filter { !$0.isConflictCopy }
+            var summaries: [String: JournalSummary] = ["": StatsCalculator.summary(main)]
+            for (journal, list) in Dictionary(grouping: main, by: \.journal) { summaries[journal] = StatsCalculator.summary(list) }
+            var counts: [String: Int] = [:]
+            for entry in main { for tag in entry.tags { counts[tag, default: 0] += 1 } }
+            var tags: [TagCount] = []
+            for (tag, count) in counts { tags.append(TagCount(tag: tag, count: count)) }
+            tags.sort { (a: TagCount, b: TagCount) -> Bool in
+                if a.count != b.count { return a.count > b.count }
+                return a.tag.localizedStandardCompare(b.tag) == .orderedAscending
+            }
+            let stats = StatsCalculator.stats(main, year: year)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                self?.summaries = summaries
+                self?.tagCounts = tags
+                self?.yearStats = stats
+            }
+        }
+    }
+
+    /// Rebuilds the list for the current sidebar choice, filters and search. Runs when any of them change.
+    private func refreshVisible() {
+        var text = searchText
+        var activeFilter = filter
+        var pool = entries.filter { !$0.isConflictCopy }
+        let hiddenFromAll = Set(journalStyles.filter { !$0.value.showInAllEntries }.keys)
+        let hiddenFromOnThisDay = Set(journalStyles.filter { !$0.value.showInOnThisDay }.keys)
+        var sort = JournalSort.entryDateNewest
+        switch sidebarSelection {
+        case .journal(let name):
+            pool = pool.filter { $0.journal == name }
+            sort = journalStyles[name]?.sort ?? .entryDateNewest
+        case .starred:
+            activeFilter.favorite = true
+            if !hiddenFromAll.isEmpty { pool = pool.filter { !hiddenFromAll.contains($0.journal) } }
+        case .onThisDay: pool = EntrySearch.onThisDay(pool.filter { !hiddenFromOnThisDay.contains($0.journal) })
+        case .conflicts: pool = conflicts
+        case .saved(let id):
+            if let saved = savedSearches.first(where: { $0.id == id }) {
+                text = [saved.text, searchText].filter { !$0.isEmpty }.joined(separator: " ")
+                activeFilter = saved.filter.merged(with: filter)
+            }
+            pool = pool.filter { !hiddenFromAll.contains($0.journal) }
+        case .today: pool = pool.filter { Calendar.current.isDateInToday($0.date) }
+        case .trash: pool = trashed
+        case .all, .none: pool = pool.filter { !hiddenFromAll.contains($0.journal) }
+        case .stats, .prompts: break
+        }
+        if let tag = tagFilter { pool = pool.filter { entry in entry.tags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame } } }
+        if activeFilter.isActive { pool = pool.filter { activeFilter.matches($0) } }
+        var query = EntryQuery()
+        // Words go through the full-text index when it's free; otherwise (or before it's built) a plain match.
+        if !text.isEmpty, let ids = searchIndex?.searchIfIdle(text, limit: 5_000) {
+            let matches = Set(ids)
+            pool = pool.filter { matches.contains($0.id) }
+        } else {
+            query.text = text
+        }
+        var result = EntrySearch.filter(pool, query)
+        switch sort {
+        case .entryDateNewest: break
+        case .entryDateOldest: result.reverse()
+        case .modified: result.sort { $0.modified > $1.modified }
+        case .title: result.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        }
+        // Pinned entries lead the list unless turned off in Appearance (they still lead their own journal).
+        var pinnedFirst = true
+        if case .journal = sidebarSelection {} else if !Pref.bool(Pref.showPinnedInAll) { pinnedFirst = false }
+        if sidebarSelection == .trash { pinnedFirst = false }
+        let pinned = pinnedFirst ? result.filter(\.pinned) : []
+        let rest = pinnedFirst ? result.filter { !$0.pinned } : result
+        visibleEntries = pinned + rest
+        visibleVersion += 1
+        visibleSections = Self.sections(pinned: pinned, rest: rest, byDate: sort == .entryDateNewest || sort == .entryDateOldest)
+    }
+
+    private static func sections(pinned: [Entry], rest: [Entry], byDate: Bool) -> [ListSection] {
+        var sections: [ListSection] = []
+        if !pinned.isEmpty {
+            sections.append(ListSection(id: "pinned", title: "Pinned", rows: pinned.map { ListRow(entry: $0, badge: false) }, isPinned: true))
+        }
+        guard byDate else {
+            if !rest.isEmpty { sections.append(ListSection(id: "all", title: "", rows: rest.map { ListRow(entry: $0, badge: false) }, isPinned: false)) }
+            return sections
+        }
+        var calendars: [String: Calendar] = [:]
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMMM yyyy"
+        var currentMonth = -1
+        var currentTitle = ""
+        var rows: [ListRow] = []
+        var lastDay = -1
+        func flush() {
+            if !rows.isEmpty { sections.append(ListSection(id: "m\(currentMonth)", title: currentTitle, rows: rows, isPinned: false)) }
+            rows = []
+        }
+        for entry in rest {
+            let zone = entry.timeZone.identifier
+            var cal = calendars[zone] ?? Calendar(identifier: .gregorian)
+            if calendars[zone] == nil { cal.timeZone = entry.timeZone; calendars[zone] = cal }
+            let c = cal.dateComponents([.year, .month, .day], from: entry.date)
+            let month = (c.year ?? 0) * 100 + (c.month ?? 0)
+            let day = month * 100 + (c.day ?? 0)
+            if month != currentMonth {
+                flush()
+                currentMonth = month
+                formatter.timeZone = entry.timeZone
+                currentTitle = formatter.string(from: entry.date)
+                lastDay = -1
+            }
+            rows.append(ListRow(entry: entry, badge: day != lastDay))
+            lastDay = day
+        }
+        flush()
+        return sections
     }
 
     // MARK: Conflicts
@@ -214,27 +566,106 @@ final class AppModel {
     }
 
     func entry(id: String) -> Entry? {
-        entries.first { $0.id == id }
+        guard let position = indexByID[id], entries.indices.contains(position) else { return nil }
+        return entries[position]
     }
 
     // MARK: Editing
 
     var defaultJournal: String {
         if case .journal(let name) = sidebarSelection { return name }
+        if let preferred = UserDefaults.standard.string(forKey: Pref.defaultJournal), journals.contains(preferred) { return preferred }
         return journals.first ?? "Journal"
     }
 
-    func newEntry(body: String = "") {
+    /// Starts an entry now, or on `day` (at the current time of day) when writing about another day.
+    func newEntry(body: String = "", on day: Date? = nil, extra: [RawFrontMatterField] = []) {
         guard let store else { return }
+        var date = Date.now
+        let isToday = day.map { Calendar.current.isDateInToday($0) } ?? true
+        if let day, !isToday {
+            let time = Calendar.current.dateComponents([.hour, .minute], from: .now)
+            date = Calendar.current.date(bySettingHour: time.hour ?? 12, minute: time.minute ?? 0, second: 0, of: day) ?? day
+        }
         do {
-            let saved = try store.save(Entry(journal: defaultJournal, body: body))
+            let target = defaultJournal
+            var body = body
+            var extra = extra
+            var tags: [String] = []
+            // A journal can start every new entry from its own template.
+            if body.isEmpty, extra.isEmpty, let name = journalStyles[target]?.defaultTemplate, let template = templates.first(where: { $0.name == name }) {
+                body = template.render(date: date)
+                tags = template.tags
+                extra = [RawFrontMatterField(key: "template", raw: FrontMatter.render(YAMLField("template", .scalar(template.name))))]
+            }
+            let saved = try store.save(Entry(date: date, journal: target, tags: tags, extraFrontMatter: extra, body: body))
+            AppLog.shared.debug("New entry \(saved.id) in \(saved.journal)")
             entries.insert(saved, at: 0)
-            if sidebarSelection == .starred || sidebarSelection == .onThisDay { sidebarSelection = .all }
+            entries.sort { $0.date > $1.date }
+            if [.starred, .onThisDay, .conflicts].contains(sidebarSelection) { sidebarSelection = .all }
             searchText = ""
             selectedEntryID = saved.id
+            #if os(macOS)
+            if UserDefaults.standard.string(forKey: Pref.newEntryOpens) == "window" { entryWindowRequest = saved.id }
+            #endif
+            // Where you are now only describes an entry about today.
+            if isToday { addMetadata(to: saved.id) }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Removes an entry the user opened but never wrote in (no text, media or tags), like Day One does.
+    func discardIfEmpty(id: String) {
+        guard let store, let entry = entry(id: id), let path = entry.relativePath,
+              entry.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              entry.tags.isEmpty, !entry.starred, entry.attachmentPaths.isEmpty, !entry.isConflictCopy else { return }
+        try? FileManager.default.removeItem(at: store.url(for: path))
+        entries.removeAll { $0.id == id }
+        if selectedEntryID == id { selectedEntryID = nil }
+    }
+
+    /// Fills in location and weather after the entry opens, so writing never waits for GPS.
+    private func addMetadata(to id: String) {
+        guard captureLocation || captureWeather else { return }
+        Task {
+            let (place, weather) = await MetadataCapture.capture(location: captureLocation, weather: captureWeather)
+            guard place != nil || weather != nil, var entry = entry(id: id) else { return }
+            if entry.location == nil { entry.location = place }
+            if entry.weather == nil { entry.weather = weather }
+            save(entry)
+        }
+    }
+
+    // MARK: App lock
+
+    func unlock() async {
+        let context = LAContext()
+        var error: NSError?
+        // No passcode or biometrics on this device: nothing to check against.
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            isLocked = false
+            return
+        }
+        if (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock your journal")) == true {
+            isLocked = false
+        }
+    }
+
+    func lockIfEnabled() {
+        if appLockEnabled { isLocked = true }
+    }
+
+    /// Lock straight away, or remember when the app left the screen so it locks after the chosen delay.
+    func didEnterBackground() {
+        backgroundedAt = .now
+        if UserDefaults.standard.double(forKey: Pref.lockDelay) <= 0 { lockIfEnabled() }
+    }
+
+    func didBecomeActive() {
+        defer { backgroundedAt = nil }
+        guard appLockEnabled, let since = backgroundedAt else { return }
+        if Date.now.timeIntervalSince(since) >= UserDefaults.standard.double(forKey: Pref.lockDelay) { isLocked = true }
     }
 
     /// Saves an edited entry and returns the saved copy (its path can change when the journal changes).
@@ -243,8 +674,12 @@ final class AppModel {
         guard let store else { return nil }
         var updated = entry
         updated.modified = .now
+        if Pref.bool(Pref.hashtagTags) {
+            for tag in updated.hashtags where !updated.tags.contains(where: { $0.lowercased() == tag }) { updated.tags.append(tag) }
+        }
         do {
             let saved = try store.save(updated)
+            AppLog.shared.debug("Saved \(saved.id)")
             if let index = entries.firstIndex(where: { $0.id == saved.id }) {
                 entries[index] = saved
             } else {
@@ -265,9 +700,39 @@ final class AppModel {
             entries.removeAll { $0.id == entry.id }
             if selectedEntryID == entry.id { selectedEntryID = nil }
             SpotlightIndexer.remove(ids: [entry.id])
+            trashed = store.trashedEntries()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func restoreFromTrash(_ entry: Entry) {
+        guard let store else { return }
+        do {
+            let restored = try store.restore(entry)
+            trashed.removeAll { $0.id == entry.id }
+            entries.append(restored)
+            entries.sort { $0.date > $1.date }
+            sidebarSelection = .journal(restored.journal)
+            selectedEntryID = restored.id
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func emptyTrash() {
+        guard let store else { return }
+        do {
+            try store.emptyTrash()
+            trashed = []
+            selectedEntryID = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func trashedEntry(id: String) -> Entry? {
+        trashed.first { $0.id == id }
     }
 
     /// Stores a photo next to the entry and appends a Markdown image link to its body.
@@ -303,16 +768,30 @@ final class AppModel {
 
     // MARK: Day One import
 
-    func importDayOne(from url: URL) async {
-        guard let store else { return }
+    /// Step 1: unpack the export and show what's in it.
+    func openDayOneExport(_ url: URL) async {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        importProgress = 0
         importReport = nil
+        isOpeningExport = true
+        defer { isOpeningExport = false }
+        do {
+            pendingImport = try await Task.detached(priority: .userInitiated) {
+                try DayOneArchive.open(zipURL: url)
+            }.value
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Step 2: import the journals the user kept, under the names they chose.
+    func runImport(options: DayOneImportOptions) async {
+        guard let store, let archive = pendingImport else { return }
+        pendingImport = nil
+        importProgress = 0
         do {
             let report = try await Task.detached(priority: .userInitiated) { [weak self] in
-                let archive = try DayOneArchive.open(zipURL: url)
-                return try DayOneImporter(store: store).importArchive(archive) { done, total in
+                try DayOneImporter(store: store).importArchive(archive, options: options) { done, total in
                     Task { @MainActor in self?.importProgress = Double(done) / Double(max(total, 1)) }
                 }
             }.value
@@ -323,6 +802,15 @@ final class AppModel {
             importProgress = nil
             errorMessage = error.localizedDescription
         }
+    }
+
+    func cancelImport() {
+        pendingImport = nil
+        importReport = nil
+    }
+
+    var isImportFlowActive: Bool {
+        isOpeningExport || pendingImport != nil || importProgress != nil || importReport != nil
     }
 
     // MARK: Spotlight / Siri

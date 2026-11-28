@@ -44,9 +44,11 @@ public enum EntrySearch {
     /// Entries written on this month and day in earlier years, newest first.
     public static func onThisDay(_ entries: [Entry], date: Date = .now, calendar: Calendar = .current) -> [Entry] {
         let today = calendar.dateComponents([.year, .month, .day], from: date)
+        var calendars: [String: Calendar] = [:]
         return entries.filter { entry in
-            var cal = Calendar(identifier: .gregorian)
-            cal.timeZone = entry.timeZone
+            let zone = entry.timeZone.identifier
+            var cal = calendars[zone] ?? Calendar(identifier: .gregorian)
+            if calendars[zone] == nil { cal.timeZone = entry.timeZone; calendars[zone] = cal }
             let c = cal.dateComponents([.year, .month, .day], from: entry.date)
             return c.month == today.month && c.day == today.day && (c.year ?? 0) < (today.year ?? 0)
         }

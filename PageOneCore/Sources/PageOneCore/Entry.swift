@@ -1,7 +1,7 @@
 import Foundation
 
 /// A place attached to an entry. Written to front matter as the `location` map.
-public struct EntryLocation: Hashable, Sendable {
+public struct EntryLocation: Hashable, Sendable, Codable {
     public var name: String?
     public var locality: String?
     public var region: String?
@@ -29,7 +29,7 @@ public struct EntryLocation: Hashable, Sendable {
 }
 
 /// Weather at the time and place of an entry. Written as the `weather` map.
-public struct EntryWeather: Hashable, Sendable {
+public struct EntryWeather: Hashable, Sendable, Codable {
     public var temperatureCelsius: Double?
     public var conditions: String?
     public var code: String?
@@ -51,7 +51,7 @@ public struct EntryWeather: Hashable, Sendable {
 }
 
 /// Where an entry came from, e.g. a Day One import.
-public struct EntrySource: Hashable, Sendable {
+public struct EntrySource: Hashable, Sendable, Codable {
     public var app: String?
     public var version: String?
     public var imported: Date?
@@ -64,7 +64,7 @@ public struct EntrySource: Hashable, Sendable {
 }
 
 /// One journal entry: one Markdown file with YAML front matter.
-public struct Entry: Identifiable, Hashable, Sendable {
+public struct Entry: Identifiable, Hashable, Sendable, Codable {
     public var id: String
     public var date: Date
     public var timeZone: TimeZone
@@ -125,13 +125,27 @@ public struct Entry: Identifiable, Hashable, Sendable {
         UUID().uuidString.replacingOccurrences(of: "-", with: "")
     }
 
+    /// True when the first non-empty line is a Markdown heading.
+    public var hasHeading: Bool {
+        for line in body.split(separator: "\n", omittingEmptySubsequences: true) {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("![") { continue }
+            return t.hasPrefix("#")
+        }
+        return false
+    }
+
     /// First meaningful line of the body, without heading marks.
     public var title: String {
         for line in body.split(separator: "\n", omittingEmptySubsequences: true) {
             var text = line.trimmingCharacters(in: .whitespaces)
             if text.hasPrefix("![") || text.hasPrefix("> Missing") { continue }
             while text.hasPrefix("#") { text.removeFirst() }
-            text = text.trimmingCharacters(in: .whitespaces)
+            // Show link text, not Markdown: "[example.com](https://…)" → "example.com"; drop emphasis marks.
+            text = text.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+                .replacingOccurrences(of: "**", with: "")
+                .replacingOccurrences(of: "__", with: "")
+                .trimmingCharacters(in: .whitespaces)
             if !text.isEmpty { return String(text.prefix(80)) }
         }
         return ""
@@ -155,8 +169,10 @@ public struct Entry: Identifiable, Hashable, Sendable {
         Entry.attachmentPaths(in: body)
     }
 
+    nonisolated(unsafe) static let attachmentRegex = try? NSRegularExpression(pattern: #"\]\(<?(attachments/[^)>]+)>?\)"#)
+
     static func attachmentPaths(in body: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: #"\]\(<?(attachments/[^)>]+)>?\)"#) else { return [] }
+        guard body.contains("attachments/"), let regex = attachmentRegex else { return [] }
         let ns = body as NSString
         return regex.matches(in: body, range: NSRange(location: 0, length: ns.length)).map {
             let raw = ns.substring(with: $0.range(at: 1))
