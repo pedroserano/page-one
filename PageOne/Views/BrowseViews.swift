@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreLocation
 import MapKit
 import PageOneCore
 import SwiftUI
@@ -211,9 +212,19 @@ struct DayPhoto: View {
 
 /// Entries with a place, drawn as clusters so thousands of pins stay fast: zoomed out you see a few
 /// numbered groups; zoom in and they split into single entries.
+/// The map's "current location" button does nothing until the app has location permission.
+@MainActor
+enum MapLocationAccess {
+    private static let manager = CLLocationManager()
+
+    static func request() {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+    }
+}
+
 struct EntryMapView: View {
     @Environment(AppModel.self) private var model
-    @State private var position = MapCameraPosition.automatic
+    @State private var position = MapCameraPosition.region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 20, longitude: 0), span: MKCoordinateSpan(latitudeDelta: 120, longitudeDelta: 180)))
     @State private var region: MKCoordinateRegion?
     @State private var clusters: [Cluster] = []
     @State private var selection: String?
@@ -237,6 +248,7 @@ struct EntryMapView: View {
 
     var body: some View {
         Map(position: $position, selection: $selection) {
+            UserAnnotation()
             ForEach(clusters) { cluster in
                 if cluster.count > 1 {
                     Marker("\(cluster.count)", systemImage: "circle.grid.2x2.fill",
@@ -255,6 +267,7 @@ struct EntryMapView: View {
             MapCompass()
             MapScaleView()
         }
+        .task { MapLocationAccess.request() }
         .onMapCameraChange(frequency: .onEnd) { context in
             region = context.region
             recluster()
@@ -294,9 +307,27 @@ struct EntryMapView: View {
                 guard let l = entry.location, let lat = l.latitude, let lon = l.longitude else { return nil }
                 return Point(id: entry.id, title: entry.title.isEmpty ? "Untitled" : entry.title, latitude: lat, longitude: lon, starred: entry.starred)
             }
+            // Frame the places once, explicitly: an automatic camera re-frames whenever the pins change,
+            // which re-clusters, which changes the pins again.
+            if let fit = Self.region(fitting: points) {
+                region = fit
+                position = .region(fit)
+            }
             recluster()
         }
         .navigationTitle("Map")
+    }
+
+    private static func region(fitting points: [Point]) -> MKCoordinateRegion? {
+        guard let first = points.first else { return nil }
+        var minLat = first.latitude, maxLat = first.latitude, minLon = first.longitude, maxLon = first.longitude
+        for p in points {
+            minLat = min(minLat, p.latitude); maxLat = max(maxLat, p.latitude)
+            minLon = min(minLon, p.longitude); maxLon = max(maxLon, p.longitude)
+        }
+        let span = MKCoordinateSpan(latitudeDelta: min(max((maxLat - minLat) * 1.4, 0.05), 150),
+                                    longitudeDelta: min(max((maxLon - minLon) * 1.4, 0.05), 350))
+        return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2), span: span)
     }
 
     /// Buckets the points into a grid sized to the visible area (at most about 10 × 10 cells).
@@ -322,10 +353,11 @@ struct EntryMapView: View {
                 buckets[key] = (point.latitude, point.longitude, 1, point)
             }
         }
-        clusters = buckets.map { key, b in
+        let next = buckets.map { key, b in
             Cluster(id: "\(key)-\(b.count)", latitude: b.lat / Double(b.count), longitude: b.lon / Double(b.count), count: b.count, first: b.first)
         }
         .sorted { $0.id < $1.id }
+        if next.map(\.id) != clusters.map(\.id) { clusters = next }
     }
 }
 
