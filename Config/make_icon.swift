@@ -41,9 +41,9 @@ ctx.clip()
 let gradient = CGGradient(colorsSpace: space, colors: [rgb(0x5B9BFF), rgb(0x2A5FE0)] as CFArray, locations: [0, 1])!
 ctx.drawLinearGradient(gradient, start: CGPoint(x: tile.midX, y: tile.maxY), end: CGPoint(x: tile.midX, y: tile.minY), options: [])
 
-// Bookmark: a tall ribbon with a notched bottom, centred.
-let w = 330 * unit, h = 520 * unit, notch = 130 * unit
-let x0 = tile.midX - w / 2, top = tile.midY + h / 2 + 10 * unit, bottom = top - h
+// Bookmark: a ribbon hanging from the top edge, centred, with a notched bottom.
+let w = 340 * unit, h = 620 * unit, notch = 140 * unit
+let x0 = tile.midX - w / 2, top = tile.maxY + 20 * unit, bottom = tile.maxY - h
 let ribbon = CGMutablePath()
 ribbon.move(to: CGPoint(x: x0, y: top))
 ribbon.addLine(to: CGPoint(x: x0 + w, y: top))
