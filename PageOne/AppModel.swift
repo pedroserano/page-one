@@ -87,6 +87,8 @@ final class AppModel {
     var isLoading = false
     /// True while the folder is being read in the background.
     var isScanning = false
+    /// While a big journal is read for the first time: how many files are done.
+    var scanProgress: (done: Int, total: Int)?
     /// Set when the journal folder can't be read; the entries on screen are what was last seen.
     var folderProblem: String?
     /// Shown on the welcome screen when the saved folder can't be opened any more.
@@ -363,7 +365,7 @@ final class AppModel {
         if isScanning { rescanRequested = true; return }
         isScanning = true
         isLoading = entries.isEmpty
-        defer { isScanning = false; isLoading = false }
+        defer { isScanning = false; isLoading = false; scanProgress = nil }
         let keepAll = keepEverythingDownloaded
         let previous = cache
         let firstRun = !didHousekeeping
@@ -373,7 +375,14 @@ final class AppModel {
             let loaded = try await Task.detached(priority: .userInitiated) { () throws -> LoadedJournal in
                 // Things shared into Page One from other apps become entries first.
                 SharedContainer.importInbox(into: store, journal: inboxJournal)
-                var scan = try store.scan(using: previous)
+                var scan = try store.scan(using: previous) { done, total, partial in
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        self.scanProgress = (done, total)
+                        // Show what's been read so far instead of an empty screen, but never replace a fuller list.
+                        if let partial, partial.count > self.entries.count { self.entries = partial }
+                    }
+                }
                 // Another device changed the same entry: keep every version as a separate file.
                 if !scan.unresolvedConflicts.isEmpty {
                     for path in scan.unresolvedConflicts { _ = try? store.preserveConflictVersions(of: path) }
@@ -400,6 +409,12 @@ final class AppModel {
             }
             folderProblem = nil
             apply(loaded, store: store)
+            // Share the index through the folder so other devices start fast. Only from a complete view of the journal.
+            if loaded.scan.entriesToDownload.isEmpty {
+                let snapshot = loaded.scan.cache
+                let root = store.root
+                Task.detached(priority: .background) { SharedIndex.save(snapshot, to: root) }
+            }
         } catch {
             AppLog.shared.error("Scan failed: \(error.localizedDescription)")
             folderProblem = error.localizedDescription

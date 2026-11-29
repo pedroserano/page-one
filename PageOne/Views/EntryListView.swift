@@ -100,6 +100,9 @@ struct EntryListView: View {
                     VStack(spacing: 10) {
                         ProgressView()
                         Text("Reading your journal…").foregroundStyle(.secondary)
+                        if let progress = model.scanProgress {
+                            Text("\(progress.done.formatted()) of \(progress.total.formatted()) entries").font(.callout).foregroundStyle(.tertiary)
+                        }
                     }
                 } else if !model.searchText.isEmpty || model.tagFilter != nil || model.filter.isActive {
                     ContentUnavailableView("No Matches", systemImage: "magnifyingglass", description: Text("Nothing matches the current search or filters."))

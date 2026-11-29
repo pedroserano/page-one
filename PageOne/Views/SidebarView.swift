@@ -205,6 +205,9 @@ struct FolderFooter: View {
             .help(model.folderURL.map { "\($0.path(percentEncoded: false))\nClick to open in Finder" } ?? "")
             Spacer(minLength: 4)
             if model.isScanning {
+                if let progress = model.scanProgress {
+                    Text("\(progress.done.formatted()) / \(progress.total.formatted())").monospacedDigit()
+                }
                 ProgressView().controlSize(.mini).help("Reading your journal folder…")
             }
             let streak = model.stats.currentStreak

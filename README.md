@@ -94,6 +94,8 @@ Page One does not run its own sync. The folder (iCloud Drive by default, or any 
 
 To keep launches fast, a per-folder index (entry metadata, with each file's size and modified time) is kept in Caches. On launch the list appears from the index at once and only new or changed files are read. If the folder can't be reached (moved, permission revoked, offline) the app says so and keeps what it has instead of showing an empty journal. The index and the search database are safe to delete; they rebuild.
 
+The index is also shared through the folder (`.pageone/index/`, one compressed file per journal and year, written in one piece), so a device that has never opened the journal starts from it instead of reading every file. Entries are still checked against each file's size and modified time before they're trusted, and a missing, stale or damaged shard just means those files are read again.
+
 Per-journal settings (description, colour, icon, sort order, which views it shows in, default template, conceal content) live in `.pageone/journals.json`; the dragged order of journals in `.pageone/journal-order.json`.
 
 ### Signing notes
