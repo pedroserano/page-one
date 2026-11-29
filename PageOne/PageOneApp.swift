@@ -22,6 +22,9 @@ struct PageOneApp: App {
                 .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
                 .task {
                     model.bootstrap()
+                    #if DEBUG && os(macOS)
+                    DebugSnapshot.settingsIfRequested(model: model)
+                    #endif
                     NotificationRouter.shared.open = { [weak model] url in model?.handle(url: url) }
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -213,6 +216,29 @@ struct QuickEntryView: View {
             saved = true
         } catch {
             model.errorMessage = error.localizedDescription
+        }
+    }
+}
+#endif
+
+#if DEBUG && os(macOS)
+/// QA aid: with PAGEONE_DEBUG_SNAPSHOT=<file.png> it shows Settings in its own window and writes that window to a PNG.
+enum DebugSnapshot {
+    @MainActor static func settingsIfRequested(model: AppModel) {
+        guard let path = ProcessInfo.processInfo.environment["PAGEONE_DEBUG_SNAPSHOT"] else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            let host = NSHostingController(rootView: SettingsView().environment(model))
+            let window = NSWindow(contentViewController: host)
+            window.styleMask = [.titled, .closable]
+            window.setContentSize(host.view.fittingSize)
+            window.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .seconds(3))
+            if let view = window.contentView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            }
+            NSApp.terminate(nil)
         }
     }
 }

@@ -311,7 +311,12 @@ struct EntryEditorView: View {
                 JournalingSuggestionsPicker {
                     Image(systemName: "sparkles")
                 } onCompletion: { suggestion in
-                    await useSuggestion(suggestion)
+                    // Take what we need out of the suggestion here; it isn't Sendable, so it can't cross to the main actor.
+                    nonisolated(unsafe) let suggestion = suggestion
+                    let title = suggestion.title
+                    let photos = await suggestion.content(forType: JournalingSuggestion.Photo.self)
+                    let files = photos.map(\.photo)
+                    await useSuggestion(title: title, photoFiles: files)
                 }
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Journaling Suggestions")
@@ -601,14 +606,13 @@ struct EntryEditorView: View {
 
     #if canImport(JournalingSuggestions) && os(iOS)
     /// Starts from an Apple Journaling Suggestion: its title, plus any photos.
-    private func useSuggestion(_ suggestion: JournalingSuggestion) async {
+    private func useSuggestion(title: String, photoFiles: [URL]) async {
         if draft?.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
-            draft?.body = "# \(suggestion.title)\n\n"
+            draft?.body = "# \(title)\n\n"
             flush()
         }
-        let photos = await suggestion.content(forType: JournalingSuggestion.Photo.self)
-        for photo in photos {
-            attach { model.addAttachment(file: photo.photo, to: $0) }
+        for file in photoFiles {
+            attach { model.addAttachment(file: file, to: $0) }
         }
     }
     #endif

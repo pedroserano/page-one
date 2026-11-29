@@ -49,18 +49,37 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    #if os(macOS)
+    @State private var selection: SettingsPane = {
+        #if DEBUG
+        if let name = ProcessInfo.processInfo.environment["PAGEONE_DEBUG_PANE"], let pane = SettingsPane(rawValue: name) { return pane }
+        #endif
+        return .general
+    }()
+    #endif
 
     var body: some View {
         #if os(macOS)
-        TabView {
-            ForEach(SettingsPane.allCases) { pane in
-                pane.view
-                    .tabItem { Label(pane.rawValue, systemImage: pane.icon) }
-                    .tag(pane)
+        // A sidebar of panes, like System Settings: a fixed window, so no pane ever collapses or stretches it.
+        HStack(spacing: 0) {
+            List(SettingsPane.allCases, selection: $selection) { pane in
+                Label(pane.rawValue, systemImage: pane.icon).tag(pane)
+            }
+            .listStyle(.sidebar)
+            .frame(width: 190)
+            Divider()
+            VStack(spacing: 0) {
+                Text(selection.rawValue)
+                    .font(.title2.bold())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 18)
+                    .padding(.bottom, 6)
+                selection.view
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(width: 700)
-        .frame(minHeight: 420)
+        .frame(width: 800, height: 560)
         #else
         List(SettingsPane.allCases) { pane in
             NavigationLink {
@@ -81,11 +100,8 @@ struct PaneForm<Content: View>: View {
 
     var body: some View {
         #if os(macOS)
-        Form { content }
-            .formStyle(.columns)
-            .padding(.horizontal, 30)
-            .padding(.vertical, 24)
-            .frame(width: 640, alignment: .topLeading)
+        Form { Section { content } }
+            .formStyle(.grouped)
         #else
         Form { content }.formStyle(.grouped)
         #endif
@@ -121,7 +137,12 @@ struct PrefCheck: View {
 
     var body: some View {
         #if os(macOS)
-        LabeledContent(label) { Toggle(text, isOn: $isOn).toggleStyle(.checkbox) }
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                if !text.isEmpty { Text(text).font(.callout).foregroundStyle(.secondary) }
+            }
+        }
         #else
         Toggle(label, isOn: $isOn)
         #endif
@@ -134,13 +155,10 @@ struct PrefNote: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        #if os(macOS)
-        LabeledContent("") {
-            Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        #else
-        Text(text).font(.callout).foregroundStyle(.secondary)
-        #endif
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -205,18 +223,16 @@ struct FolderPane: View {
                     Text(model.folderDisplayName).font(.callout).foregroundStyle(.secondary)
                 }
             }
-            PrefRow("") {
-                HStack {
-                    Button("Show in Finder") { model.openFolder() }
-                    Button("Reload from Disk") { Task { await model.reload() } }
-                        .disabled(model.isScanning)
-                }
+            HStack {
+                Button("Show in Finder") { model.openFolder() }
+                Button("Reload from Disk") { Task { await model.reload() } }
+                    .disabled(model.isScanning)
+                Spacer()
             }
-            PrefRow("Location") {
-                HStack {
-                    Button("Move Journal to Another Folder…") { movingFolder = true }
-                    Button("Choose a Different Folder…") { model.forgetFolder() }
-                }
+            HStack {
+                Button("Move Journal to Another Folder…") { movingFolder = true }
+                Button("Choose a Different Folder…") { model.forgetFolder() }
+                Spacer()
             }
             if model.folderIsInICloud {
                 PrefCheck("Keep Downloaded", "Keep all entries and photos on this device", $model.keepEverythingDownloaded)
@@ -241,8 +257,7 @@ struct JournalsPane: View {
 
     var body: some View {
         PaneForm {
-            PrefRow("Journals") {
-                VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                     List(selection: $selection) {
                         ForEach(model.journals, id: \.self) { journal in
                             let style = model.style(for: journal)
@@ -267,8 +282,6 @@ struct JournalsPane: View {
                     }
                     .labelStyle(.iconOnly)
                     .padding(.top, 6)
-                }
-                .frame(width: 400)
             }
             PrefRow("New Entries Go To") {
                 Picker("", selection: $defaultJournal) {
@@ -518,9 +531,7 @@ struct TemplatesPane: View {
             .frame(width: 150)
         }
         .padding(20)
-        #if os(macOS)
-        .frame(width: 640, height: 340)
-        #endif
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $editing) { TemplateEditor(draft: $0) }
         .sheet(isPresented: $showingGallery) { TemplateGallerySheet() }
         .confirmationDialog("Remove \u{201C}\(selected?.name ?? "")\u{201D}?", isPresented: $confirmingRemove) {

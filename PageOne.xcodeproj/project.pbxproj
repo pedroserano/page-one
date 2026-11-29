@@ -114,7 +114,6 @@
 				A10000000000000000000001 /* Page One.app */,
 				C10000000000000000000001 /* PageOneShare.appex */,
 				B10000000000000000000001 /* PageOneWidgets.appex */,
-				C10000000000000000000001 /* PageOneShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -207,9 +206,6 @@
 					A10000000000000000000006 = {
 						CreatedOnToolsVersion = 27.2;
 					};
-					C10000000000000000000006 = {
-						CreatedOnToolsVersion = 27.2;
-					};
 					B10000000000000000000006 = {
 						CreatedOnToolsVersion = 27.2;
 					};
@@ -297,7 +293,8 @@
 			targetProxy = B10000000000000000000032 /* PBXContainerItemProxy */;
 		};
 		C10000000000000000000031 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency; platformFilter = ios;
+			isa = PBXTargetDependency;
+			platformFilter = ios;
 			target = C10000000000000000000006 /* PageOneShare */;
 			targetProxy = C10000000000000000000032 /* PBXContainerItemProxy */;
 		};
@@ -309,32 +306,33 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Config/PageOne-iOS.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Config/PageOne-iOS.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/PageOne-macOS.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "Config/PageOne-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/PageOne-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/PageOne-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = UB74XTURRA;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
+				ENABLE_RESOURCE_ACCESS_LOCATION = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
-				ENABLE_RESOURCE_ACCESS_LOCATION = YES;
 				INFOPLIST_FILE = "Config/PageOne-Info.plist";
-				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Page One uses the camera to scan documents and record videos for your entries.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Page One uses Face ID to keep your journal private.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Page One records voice notes for your entries.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Page One turns your voice notes into text, on this device when possible.";
-				INFOPLIST_KEY_NSLocationUsageDescription = "Page One adds the place you are to new entries.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Page One adds photos from today to your entries.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Page One adds the place you are to new entries.";
 				INFOPLIST_KEY_CFBundleDisplayName = "Page One";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_UIFileSharingEnabled = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Page One uses the camera to scan documents and record videos for your entries.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Page One uses Face ID to keep your journal private.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "Page One adds the place you are to new entries.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Page One adds the place you are to new entries.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Page One records voice notes for your entries.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Page One adds photos from today to your entries.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Page One turns your voice notes into text, on this device when possible.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -360,32 +358,33 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Config/PageOne-iOS.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Config/PageOne-iOS.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/PageOne-macOS.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "Config/PageOne-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/PageOne-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/PageOne-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = UB74XTURRA;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
+				ENABLE_RESOURCE_ACCESS_LOCATION = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
-				ENABLE_RESOURCE_ACCESS_LOCATION = YES;
 				INFOPLIST_FILE = "Config/PageOne-Info.plist";
-				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Page One uses the camera to scan documents and record videos for your entries.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Page One uses Face ID to keep your journal private.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Page One records voice notes for your entries.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Page One turns your voice notes into text, on this device when possible.";
-				INFOPLIST_KEY_NSLocationUsageDescription = "Page One adds the place you are to new entries.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Page One adds photos from today to your entries.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Page One adds the place you are to new entries.";
 				INFOPLIST_KEY_CFBundleDisplayName = "Page One";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_UIFileSharingEnabled = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Page One uses the camera to scan documents and record videos for your entries.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Page One uses Face ID to keep your journal private.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "Page One adds the place you are to new entries.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Page One adds the place you are to new entries.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Page One records voice notes for your entries.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Page One adds photos from today to your entries.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Page One turns your voice notes into text, on this device when possible.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -449,106 +448,128 @@
 		B10000000000000000000021 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "Config/PageOneExtension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/PageOneExtension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/PageOneExtension-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Config/PageOneExtension-iOS.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Config/PageOneExtension-iOS.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = UB74XTURRA;
+				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Config/PageOneWidgets-Info.plist;
+				INFOPLIST_FILE = "Config/PageOneWidgets-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Page One";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.pageone.journal.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
 				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/PageOneExtension-macOS.entitlements;
-				ENABLE_HARDENED_RUNTIME = YES;
-				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks @executable_path/../../../../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				SDKROOT = auto;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
-				SUPPORTS_MACCATALYST = NO;
 			};
 			name = Debug;
 		};
 		B10000000000000000000022 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "Config/PageOneExtension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/PageOneExtension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/PageOneExtension-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Config/PageOneExtension-iOS.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Config/PageOneExtension-iOS.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = UB74XTURRA;
+				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Config/PageOneWidgets-Info.plist;
+				INFOPLIST_FILE = "Config/PageOneWidgets-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Page One";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.pageone.journal.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
 				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/PageOneExtension-macOS.entitlements;
-				ENABLE_HARDENED_RUNTIME = YES;
-				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks @executable_path/../../../../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				SDKROOT = auto;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
-				SUPPORTS_MACCATALYST = NO;
 			};
 			name = Release;
 		};
 		C10000000000000000000021 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "Config/PageOneExtension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/PageOneExtension-iOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Config/PageOneExtension-iOS.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Config/PageOneExtension-iOS.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = UB74XTURRA;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Config/PageOneShare-Info.plist;
+				INFOPLIST_FILE = "Config/PageOneShare-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Page One";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.pageone.journal.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			};
 			name = Debug;
 		};
 		C10000000000000000000022 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "Config/PageOneExtension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Config/PageOneExtension-iOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = Config/PageOneExtension-iOS.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Config/PageOneExtension-iOS.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = UB74XTURRA;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Config/PageOneShare-Info.plist;
+				INFOPLIST_FILE = "Config/PageOneShare-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Page One";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.pageone.journal.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			};
 			name = Release;
 		};
