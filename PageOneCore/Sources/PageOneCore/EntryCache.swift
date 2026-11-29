@@ -112,6 +112,8 @@ extension JournalStore {
         let size: Int64
         let modified: TimeInterval
         let created: Date?
+        /// iCloud has the file but not its contents on this device; reading it would block until it downloads.
+        let isDataless: Bool
     }
 
     /// Reads the whole folder: entries, iCloud placeholders still to download, and conflicts.
@@ -130,7 +132,7 @@ extension JournalStore {
         var result = JournalScan()
         let ubiquitous = (try? root.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem) == true
         var keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
-        if ubiquitous { keys.append(.ubiquitousItemHasUnresolvedConflictsKey) }
+        if ubiquitous { keys.append(.ubiquitousItemHasUnresolvedConflictsKey); keys.append(.ubiquitousItemDownloadingStatusKey) }
         guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants]) else {
             throw ScanError.unreadable(root, "The folder couldn't be listed.")
         }
@@ -171,7 +173,8 @@ extension JournalStore {
             candidates.append(Candidate(url: url, relativePath: relativePath, journal: journal,
                                         size: Int64(values?.fileSize ?? 0),
                                         modified: values?.contentModificationDate?.timeIntervalSince1970 ?? 0,
-                                        created: values?.creationDate))
+                                        created: values?.creationDate,
+                                        isDataless: ubiquitous && values?.ubiquitousItemDownloadingStatus == .notDownloaded))
         }
 
         // Reuse what we already parsed; read only new and changed files, several at a time.
@@ -180,6 +183,10 @@ extension JournalStore {
         for (index, candidate) in candidates.enumerated() {
             if let cached = previous?.files[candidate.relativePath], cached.size == candidate.size, cached.modified == candidate.modified {
                 slots.set(index, cached.entry)
+            } else if candidate.isDataless {
+                // Newer iOS and macOS leave evicted iCloud files in place without a ".icloud" stand-in.
+                // Reading one would block on the network, once per file; ask for it and pick it up on a later scan.
+                result.entriesToDownload.append(candidate.url)
             } else {
                 misses.append(index)
             }

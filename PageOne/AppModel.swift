@@ -199,6 +199,7 @@ final class AppModel {
     @ObservationIgnored var didHousekeeping = false
     @ObservationIgnored private var monitor: FolderMonitor?
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
+    @ObservationIgnored private var downloadRetryTask: Task<Void, Never>?
 
     init() {
         Pref.registerDefaults()
@@ -239,13 +240,18 @@ final class AppModel {
             return
         }
         #endif
-        guard let url = FolderAccess.resolve() else {
-            if FolderAccess.hasSavedFolder {
-                onboardingMessage = "Page One can't open your journal folder\(FolderAccess.savedPath.map { " (\($0))" } ?? "") any more. It may have been moved, renamed or deleted, or access was lost. Choose it again to carry on; your files haven't been touched."
+        // Resolving the saved bookmark can reach out to iCloud; do it off the main thread.
+        Task {
+            let url = await Task.detached(priority: .userInitiated) { FolderAccess.resolve() }.value
+            guard folderURL == nil else { return }
+            guard let url else {
+                if FolderAccess.hasSavedFolder {
+                    onboardingMessage = "Page One can't open your journal folder\(FolderAccess.savedPath.map { " (\($0))" } ?? "") any more. It may have been moved, renamed or deleted, or access was lost. Choose it again to carry on; your files haven't been touched."
+                }
+                return
             }
-            return
+            setFolder(url)
         }
-        setFolder(url)
     }
 
     func chooseFolder(_ url: URL) {
@@ -304,7 +310,12 @@ final class AppModel {
     private func setFolder(_ url: URL) {
         monitor?.stop()
         folderURL = url
-        folderIsInICloud = (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem) == true
+        folderIsInICloud = false
+        // Asking an iCloud folder about itself is a blocking round trip to the file provider: never on the main thread.
+        Task.detached(priority: .utility) { [weak self] in
+            let inICloud = (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem) == true
+            await MainActor.run { if self?.folderURL == url { self?.folderIsInICloud = inICloud } }
+        }
         let monitor = FolderMonitor(url: url) { [weak self] in
             Task { @MainActor in self?.scheduleReload() }
         }
@@ -312,11 +323,14 @@ final class AppModel {
         self.monitor = monitor
         Task {
             // Show what was there last time straight away, then bring it up to date.
-            if entries.isEmpty, let cached = await Task.detached(priority: .userInitiated, operation: { EntryCache.load(for: url) }).value {
+            if entries.isEmpty, let (cached, order) = await Task.detached(priority: .userInitiated, operation: { () -> (EntryCache, [String])? in
+                guard let cached = EntryCache.load(for: url) else { return nil }
+                return (cached, JournalStore(root: url).journalOrder())
+            }).value {
                 cache = cached
                 let known = cached.entries
                 entries = known
-                journals = JournalStore.ordered(Array(Set(known.map(\.journal))), by: JournalStore(root: url).journalOrder())
+                journals = JournalStore.ordered(Array(Set(known.map(\.journal))), by: order)
             }
             await reload()
         }
@@ -324,8 +338,12 @@ final class AppModel {
 
     /// If the folder was moved, the saved bookmark leads to its new place; follow it.
     func refreshFolderLocation() {
-        guard let current = folderURL, let url = FolderAccess.resolve(), url.standardizedFileURL.path != current.standardizedFileURL.path else { return }
-        setFolder(url)
+        guard let current = folderURL else { return }
+        Task {
+            let url = await Task.detached(priority: .utility) { FolderAccess.resolve() }.value
+            guard let url, url.standardizedFileURL.path != current.standardizedFileURL.path, folderURL == current else { return }
+            setFolder(url)
+        }
     }
 
     // MARK: Loading
@@ -411,6 +429,15 @@ final class AppModel {
         entriesDownloading = scan.entriesToDownload.count
         attachmentsDownloading = keepEverythingDownloaded ? scan.attachmentsToDownload.count : 0
         entries = scan.entries
+        // Entries still arriving from iCloud: look again shortly, until they're all here.
+        downloadRetryTask?.cancel()
+        if entriesDownloading > 0 {
+            downloadRetryTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(6))
+                guard !Task.isCancelled else { return }
+                await self?.reload()
+            }
+        }
         if sidebarSelection == .conflicts && conflicts.isEmpty { sidebarSelection = .all }
         if let id = selectedEntryID, indexByID[id] == nil { selectedEntryID = nil }
         updateSpotlight(previous: Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }))
